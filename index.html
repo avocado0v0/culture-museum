@@ -69,7 +69,7 @@ body.play #top{opacity:1}
 #fade.on{opacity:1;pointer-events:auto}
 </style>
 <div id="top"><div class="chip" id="where">大廳｜閉館前十分鐘</div>
-  <div id="rt"><div class="chip" id="meter" hidden></div><button class="chip" id="snd" type="button" aria-pressed="true">聲音：開</button><button class="chip" id="back" type="button" hidden>回大廳</button><button class="chip" id="replay" type="button">重看開場</button></div></div>
+  <div id="rt"><div class="chip" id="meter" hidden></div><button class="chip" id="gyro" type="button" aria-pressed="false" hidden>體感：關</button><button class="chip" id="snd" type="button" aria-pressed="true">聲音：開</button><button class="chip" id="back" type="button" hidden>回大廳</button><button class="chip" id="replay" type="button">重看開場</button></div></div>
 <div id="toast" role="status"></div>
 
 <style>
@@ -387,6 +387,23 @@ stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up
 stage.addEventListener('wheel',e=>{e.preventDefault();view.fov=Math.max(40,Math.min(85,view.fov+Math.sign(e.deltaY)*4))},{passive:false});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&exOpen)closeExhibit();
   const k={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,5],ArrowDown:[0,-5]}[e.key];if(k&&play()&&!exOpen){view.yaw+=k[0];view.pitch=clampP(view.pitch+k[1])}});
+
+// ---------- 陀螺儀：轉動手機就轉動視角（只套用變化量，拖曳照常可用） ----------
+const GY={can:'DeviceOrientationEvent' in window&&matchMedia('(pointer:coarse)').matches,on:false,last:null};
+function gyroLook(e){if(e.alpha==null)return;const R=Math.PI/180,a=e.alpha*R,b=e.beta*R,g=e.gamma*R;
+  const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
+  const fx=-(ca*sg+sa*sb*cg),fy=-(sa*sg-ca*sb*cg),fz=-cb*cg;  // 手機背面朝向的方向
+  return{yaw:Math.atan2(fx,fy)/R,pitch:Math.asin(Math.max(-1,Math.min(1,fz)))/R}}
+function onOrient(e){if(!GY.on)return;const v=gyroLook(e);if(!v)return;const l=GY.last;GY.last=v;
+  if(!l||exOpen)return;let dy=v.yaw-l.yaw;dy-=360*Math.round(dy/360);const dp=v.pitch-l.pitch;
+  if(Math.abs(v.pitch)<80&&Math.abs(dy)<30)view.yaw+=dy;if(Math.abs(dp)<30)view.pitch=clampP(view.pitch+dp);
+  if(Math.abs(dy)+Math.abs(dp)>.3)started=true}
+function gyroLabel(){const b=$('#gyro');b.hidden=!GY.can;b.textContent='體感：'+(GY.on?'開':'關');b.setAttribute('aria-pressed',GY.on)}
+async function gyroOn(){if(!GY.can)return;
+  try{if(typeof DeviceOrientationEvent.requestPermission==='function'&&await DeviceOrientationEvent.requestPermission()!=='granted'){GY.can=false;gyroLabel();return}}
+  catch(err){GY.can=false;gyroLabel();return}
+  GY.on=true;GY.last=null;addEventListener('deviceorientation',onOrient);gyroLabel()}
+$('#gyro').onclick=()=>{if(GY.on){GY.on=false;GY.last=null;gyroLabel()}else gyroOn()};gyroLabel();
 
 let prev=performance.now(),flick=1,flickT=0;const spLayer=$('#sprites');
 function frame(now){
@@ -770,9 +787,9 @@ async function playStory(){
   const finish=async()=>{ov.onclick=null;ov.classList.add('out');started=true;view.yaw=0;view.pitch=0;vel=[0,0];
     await wait(700);
     const quiet=await talk([['導覽','本館目前開放兩個展廳。左手邊是「東方印象」，右手邊是「非洲印象」。'],['導覽','您可以依照喜好，自由決定參觀順序。祝您參觀愉快。']]);
-    document.body.classList.add('play');if(!quiet)toast('拖曳畫面環顧四周，點擊發亮的地方查看')};
+    document.body.classList.add('play');if(!quiet)toast((GY.on?'轉動手機或拖曳畫面':'拖曳畫面')+'環顧四周，點擊發亮的地方查看')};
 }
-$('#go').onclick=()=>{AU.init();AU.music('lobby');$('#title').classList.add('out');playStory()};
+$('#go').onclick=()=>{gyroOn();AU.init();AU.music('lobby');$('#title').classList.add('out');playStory()};
 $('#replay').onclick=playStory;
 
 // ---------- 啟動 ----------
