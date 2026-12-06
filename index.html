@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>文化博物館</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Huninn&family=Iansui&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 可愛但毛毛的，安靜、舊舊髒髒的博物館
+   IDEA: 閉館前十分鐘的博物館，360 度環繞，說明牌決定一切
+   PICTURE: 使用者的手繪全景與 Q 版角色；展品打開時像博物館的說明卡
+   COLOUR and TYPE: 暗紅絨布、舊奶油色牆、木頭棕；圓體 Huninn
+   LAYOUT: 全螢幕畫面，頂端位置與誤讀值，底部導覽字幕，中央展品卡 */
+:root{color-scheme:dark;--ink:#f4e6cc;--dim:#c9b28c;--panel:rgba(30,19,15,.92);--line:rgba(244,230,204,.22);--accent:#e7b766;--paper:#3b2a1e;--font:'Huninn','PingFang TC','Noto Sans TC','Microsoft JhengHei',sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#0b0807;color:var(--ink);font:17px/1.6 var(--font);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;touch-action:none;cursor:grab;overflow:hidden}
+#stage.drag{cursor:grabbing}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+#stage.shake{animation:shake .6s}
+@keyframes shake{20%{transform:translate(-8px,3px)}40%{transform:translate(7px,-4px)}60%{transform:translate(-5px,2px)}80%{transform:translate(3px,-1px)}}
+#sprites,#words{position:absolute;inset:0;pointer-events:none}
+.sp{position:absolute;left:0;top:0;visibility:hidden}
+.wd.hand{font-family:'Iansui',var(--font);color:rgba(30,50,110,.78);font-size:36px}
+.wd{position:absolute;left:0;top:0;font-size:42px;color:rgba(90,20,18,.8);transform-origin:0 0;white-space:nowrap;visibility:hidden;animation:crawl 3s ease-in-out infinite alternate;font-family:serif}
+@keyframes crawl{to{letter-spacing:.4em;filter:blur(1px)}}
+#tint{position:absolute;inset:0;pointer-events:none;background:#7a0d0d;mix-blend-mode:multiply;opacity:0;transition:opacity 1.5s}
+#dirt{position:absolute;inset:0;pointer-events:none;background:url(assets/FX-01.jpg) center/cover;mix-blend-mode:multiply;opacity:.45;transition:opacity 1.5s}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 70% at center,transparent 45%,rgba(12,6,4,.72) 100%)}
+#vig.beat{animation:beat 1.1s infinite}@keyframes beat{0%,30%,100%{opacity:1}15%{opacity:.6}}
+#hot{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s}
+body.play #hot{opacity:1}
+.hs{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;border:0;background:none;pointer-events:auto;min-width:44px;min-height:44px}
+body:not(.play) .hs{pointer-events:none}
+.hs i{width:20px;height:20px;border-radius:50%;border:2px solid var(--ink);background:rgba(231,183,102,.35);animation:pulse 2.4s infinite}
+.hs.done i{background:#6c9a6a;animation:none}
+.hs span{font-size:14px;padding:2px 10px;border-radius:99px;background:rgba(20,12,10,.78);border:1px solid var(--line);white-space:nowrap}
+.hs:focus-visible span{outline:2px solid var(--accent)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(231,183,102,.55)}60%{box-shadow:0 0 0 12px rgba(231,183,102,0)}}
+#chest{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%) rotate(-2deg);width:min(280px,62vw);height:120px;background:#efe3c8 url(assets/UI-03.jpg) center/cover;background-blend-mode:multiply;border:2px solid #7b5a3e;border-radius:14px;display:none;align-items:center;justify-content:center;color:#3b2a1e;font-size:22px;pointer-events:none}
+#chest.on{display:flex}
+</style>
+<div id="stage">
+  <canvas id="view"></canvas>
+  <div id="sprites"></div><div id="words"></div>
+  <div id="tint"></div><div id="dirt"></div><div id="vig"></div>
+  <div id="hot"></div>
+  <div id="chest">典型的……</div>
+</div>
+
+<style>
+#top{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;pointer-events:none;opacity:0;transition:opacity .8s}
+body.play #top{opacity:1}
+#top .chip{pointer-events:auto;white-space:nowrap;font-size:14px;padding:8px 14px;border-radius:99px;background:rgba(20,12,10,.78);border:1px solid var(--line)}
+#meter{letter-spacing:.15em;color:#e59a8f}
+#meter[hidden]{display:none}
+#rt{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#toast{position:fixed;top:58px;left:50%;transform:translateX(-50%);font-size:14px;padding:8px 16px;border-radius:99px;background:rgba(20,12,10,.9);border:1px solid var(--line);opacity:0;transition:opacity .4s;pointer-events:none;max-width:calc(100% - 24px);text-align:center;z-index:5}
+#toast.on{opacity:1}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s;z-index:8}
+#fade.on{opacity:1;pointer-events:auto}
+</style>
+<div id="top"><div class="chip" id="where">大廳｜閉館前十分鐘</div>
+  <div id="rt"><div class="chip" id="meter" hidden></div><button class="chip" id="snd" type="button" aria-pressed="true">聲音：開</button><button class="chip" id="back" type="button" hidden>回大廳</button><button class="chip" id="replay" type="button">重看開場</button></div></div>
+<div id="toast" role="status"></div>
+
+<style>
+#guide{position:fixed;left:12px;right:12px;bottom:14px;margin:0 auto;max-width:680px;display:flex;align-items:flex-end;gap:10px;cursor:pointer;z-index:6}
+#guide[hidden]{display:none}
+#ava{flex:none;width:78px;height:78px;border-radius:50%;overflow:hidden;background:#e9dcc2;border:2px solid var(--line)}
+#ava img{width:100%;height:100%;object-fit:cover;object-position:center 15%}
+#guide.nar #ava{display:none}
+#bub{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px 16px 14px;position:relative;min-height:64px}
+#who{font-size:13px;color:var(--accent);margin-bottom:2px}
+#who:empty{display:none}
+#guide.nar #say{color:var(--dim)}
+#bub::after{content:'▼';position:absolute;right:14px;bottom:6px;font-size:11px;color:var(--dim);animation:blink 1s infinite}
+#guide.typing #bub::after{display:none}
+@keyframes blink{50%{opacity:0}}
+</style>
+<div id="guide" hidden><div id="ava"><img id="avaimg" alt=""></div><div id="bub"><div id="who"></div><div id="say"></div></div></div>
+
+<style>
+#ex{position:fixed;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(8,5,4,.72);transition:opacity .35s}
+#ex.out{opacity:0;pointer-events:none}
+.card{position:relative;width:min(820px,100%);max-height:calc(100% - 110px);overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:18px;padding:20px;border-radius:22px;background:#241712;border:1px solid var(--line)}
+@media(max-width:640px){.card{grid-template-columns:minmax(0,1fr);gap:10px;padding:16px;max-height:calc(100% - 150px)}}
+#exClose{position:absolute;right:10px;top:8px;width:44px;height:44px;border-radius:50%;border:0;background:none;font-size:26px;color:var(--dim)}
+.pic{position:relative;display:flex;align-items:center;justify-content:center;min-height:200px}
+.pic>img{max-width:100%;max-height:min(46vh,360px);object-fit:contain;transition:transform .3s}
+@media(max-width:640px){.pic>img{max-height:30vh}.pic{min-height:140px}}
+.pic.shake>img{animation:shake .5s 3}
+.pic.melt>img{filter:sepia(1) saturate(.6) blur(1px);transition:filter 1.5s}
+.lab.hand{font-family:'Iansui',var(--font);color:#27406b;font-size:20px}
+.match{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.mi{border:1px solid var(--line);border-radius:12px;padding:6px;text-align:center;background:rgba(244,230,204,.06)}
+.mi img{width:100%;height:84px;object-fit:contain;transition:filter 1s}
+.mi small{display:block;font-size:12px;color:var(--dim)}
+.mi.blend img{filter:sepia(1) saturate(.25) brightness(.75)}
+.mi button{width:100%;min-height:40px;border-radius:99px;border:1px solid var(--ink);background:transparent;font-size:15px}
+#exOver{position:absolute;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none;font-size:28px;color:#b2201a;transition:color 2s,filter 2s}
+#exOver.black{color:#120808;filter:blur(1.5px)}
+.num{font-size:13px;color:var(--dim)}
+.card h2{margin:0 0 8px;font-size:24px;font-weight:400;line-height:1.2}
+.gq{font-size:15px;color:var(--dim);margin:0 0 10px;padding-left:10px;border-left:2px solid var(--accent)}
+.lab{position:relative;background:#efe3c8 url(assets/UI-03.jpg) center/cover;background-blend-mode:multiply;border:2px solid #7b5a3e;border-radius:14px;box-shadow:inset 0 0 0 4px #efe3c8,inset 0 0 0 5px rgba(123,90,62,.45);color:var(--paper);padding:18px 22px 24px;min-height:110px;display:flex;align-items:center;font-size:17px;line-height:1.55;margin-bottom:12px;transition:transform .3s}
+.lab.fixed::after{content:'已修正';position:absolute;right:16px;bottom:10px;font-size:13px;color:#fff;background:#6c9a6a;padding:1px 8px;border-radius:99px}
+.lab.bad{animation:shake .5s}
+.task p{margin:0 0 10px;font-size:15px;color:var(--dim)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;padding:8px 18px;border-radius:99px;border:1.5px solid var(--ink);background:transparent}
+.btn.main{background:#6b2a28}
+.opt{display:block;width:100%;text-align:left;min-height:44px;padding:10px 14px;margin-bottom:8px;border-radius:12px;border:1px solid var(--line);background:rgba(244,230,204,.06)}
+.opt:hover{background:rgba(244,230,204,.12)}
+.gifts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-bottom:10px}
+.gift{position:relative;aspect-ratio:1;border-radius:12px;border:1px solid var(--line);background:rgba(244,230,204,.06);padding:4px}
+.gift img{width:100%;height:100%;object-fit:contain}
+.gift.off img{opacity:.25}
+.gift.off::after{content:'✕';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;color:#e59a8f}
+.gift small{position:absolute;left:0;right:0;bottom:-2px;font-size:11px;color:var(--dim);text-align:center}
+.lift{position:relative;flex:none;height:min(46vh,360px);width:calc(min(46vh,360px)*.568);background:url(assets/EO-07.webp) center/contain no-repeat}
+.lift.dark{background-image:url(assets/EO-08.webp)}.lift.dark button{display:none}
+@media(max-width:640px){.lift{height:30vh;width:calc(30vh*.568)}}
+.lift button{position:absolute;left:50%;transform:translate(-50%,-50%);width:30%;height:13%;padding:0;border-radius:50%;border:0;background:transparent;color:transparent}
+.lift button::before{content:attr(data-f);position:absolute;right:calc(100% + 6px);top:50%;transform:translateY(-50%);color:#3b2a1e;font-size:16px;font-weight:700}
+.lift button.on{background:rgba(255,220,140,.55)}
+.slip{background:#f4ead6;color:var(--paper);border-radius:6px;padding:8px 12px;margin-bottom:10px;font-size:15px;transform:rotate(-1deg)}
+.gq:empty{display:none}
+.lab.paper{display:block;font-size:16px}.lab.paper p{margin:0 0 8px}.lab.paper p:last-child{margin:0}
+.lab .hand{font-family:'Iansui',var(--font);color:#27406b;font-size:19px}
+.lab .stamp{display:inline-block;border:2px solid #9a3a2a;color:#9a3a2a;padding:0 8px;transform:rotate(-3deg);font-size:14px}
+.lab .dim2{color:#7b5a3e}
+.notes{margin:0 0 8px;padding-left:1.2em}
+.burst{position:absolute;width:70px;animation:pop 1.6s forwards}
+@keyframes pop{from{transform:scale(.2);opacity:0}30%{opacity:1}to{transform:scale(1);opacity:0}}
+</style>
+<div id="ex" class="out" role="dialog" aria-modal="true" aria-labelledby="exTitle">
+  <div class="card">
+    <button id="exClose" type="button" aria-label="關閉">×</button>
+    <div class="pic" id="exPic"><img id="exImg" alt=""><div id="exOver"></div></div>
+    <div>
+      <div class="num" id="exNum"></div>
+      <h2 id="exTitle"></h2>
+      <p class="gq" id="exGuide"></p>
+      <div class="lab" id="exLab"></div>
+      <div class="task" id="exTask"></div>
+    </div>
+  </div>
+</div>
+<div id="fade"></div>
+<style>
+#stage.dark{filter:brightness(.28);transition:filter 2.2s}
+#cine{position:fixed;inset:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:18px;padding:20px 20px 130px;pointer-events:none;transition:background 1s}
+#cine[hidden]{display:none}
+#cine.dim{background:rgba(6,3,2,.72)}#cine.black{background:#000;pointer-events:auto}
+#cine>img,.duo img{max-height:50vh;max-width:min(70vw,420px);object-fit:contain;filter:drop-shadow(0 10px 30px #000)}
+#cine img.small{position:absolute;bottom:120px;right:10%;max-height:34vh}
+#cine .glass{position:absolute;inset:0;background:url(assets/EN-01.webp) center/100% 100% no-repeat;opacity:.85;animation:rise 2.2s ease-out}
+@keyframes rise{from{transform:translateY(100%)}}
+.clab{position:relative;max-width:440px;background:#efe3c8 url(assets/UI-03.jpg) center/cover;background-blend-mode:multiply;border:2px solid #7b5a3e;border-radius:14px;padding:18px 22px;color:var(--paper);font-size:19px;line-height:1.6}
+.duo{display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:center}
+.cards{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.pc{width:210px;min-height:140px;background:#efe3c8 url(assets/UI-03.jpg) center/cover;background-blend-mode:multiply;border:2px solid #7b5a3e;border-radius:6px;padding:14px;color:var(--paper);font-size:13px;line-height:1.5;transform:rotate(var(--r));position:relative}
+.pc span{position:absolute;right:-8px;top:-10px;background:#9a3a2a;color:#fff;font-size:12px;padding:2px 8px;border-radius:99px}
+.lf{pointer-events:auto;background:#241712;border:1px solid var(--line);border-radius:18px;padding:16px;width:min(420px,100%)}
+.lf p{margin:0 0 10px}
+.lf input{width:100%;min-height:44px;font:inherit;font-size:16px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(244,230,204,.08);color:var(--ink);margin-bottom:6px}
+.lf input:focus{outline:2px solid var(--accent)}
+.err{color:#e59a8f;font-size:13px;min-height:1.2em}
+.endc{text-align:center;pointer-events:auto;max-width:28em}.endc h2{font-size:clamp(38px,8vw,56px);line-height:1.1;font-weight:400;margin:0 0 14px;letter-spacing:.06em}
+.endc .dim{color:var(--dim)}
+</style>
+<div id="cine" hidden></div>
+
+<style>
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;transition:opacity .9s;z-index:7}
+.ov.out{opacity:0;pointer-events:none}
+#title{background:radial-gradient(ellipse at center,rgba(11,8,7,.55),rgba(11,8,7,.92))}
+#title img{width:min(320px,70vw);height:auto;margin-bottom:6px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.6))}
+#title h1{font-size:clamp(40px,9vw,60px);line-height:1.05;margin:0 0 8px;font-weight:400;letter-spacing:.08em;text-shadow:0 2px 0 #3a1a14}
+#title p{margin:0 0 24px;color:var(--dim)}
+#go{font-size:18px;padding:12px 34px;border-radius:99px;border:2px solid var(--ink);background:#6b2a28;min-height:48px}
+#go:disabled{opacity:.5;cursor:wait}
+#story{background:rgba(8,5,4,.95);cursor:pointer}
+#line{font-size:clamp(18px,4.6vw,22px);max-width:30em;margin:0;transition:opacity .5s}
+#line.fade{opacity:0}
+#line .v{color:#f3d9a4}
+#more{position:absolute;bottom:28px;font-size:13px;color:var(--dim);animation:blink 1.6s infinite}
+#nogl{display:none;max-width:24em;color:var(--dim)}
+</style>
+<div id="title" class="ov">
+  <img src="assets/UI-01.webp" alt="夜裡的博物館，一個學生站在門口">
+  <h1>文化博物館</h1>
+  <p>閉館前十分鐘，你走了進來。<br><small>建議戴上耳機</small></p>
+  <button id="go" type="button" disabled>載入中…</button>
+  <p id="nogl">這個瀏覽器無法顯示 360 度畫面，請換用 Chrome 或 Safari 再試一次。</p>
+</div>
+<div id="story" class="ov out"><p id="line"></p><div id="more">點一下繼續</div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s),D2R=Math.PI/180,A=n=>`assets/${n}`;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
+const play=()=>document.body.classList.contains('play');
+
+// ---------- 遊戲狀態 ----------
+const G={scene:'lobby',wrong:{east:0,africa:0},missed:new Set(),fixed:new Set(),done:[],read:new Set()};
+
+// ---------- WebGL 360 度檢視 ----------
+const stage=$('#stage'),cv=$('#view');
+const gl=cv.getContext('webgl',{antialias:false})||cv.getContext('experimental-webgl');
+let view={yaw:0,pitch:0,fov:70},vel=[0,0],started=false,uni={},tex=null;
+function setupGL(){
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o};
+  const p=gl.createProgram();
+  gl.attachShader(p,sh(gl.VERTEX_SHADER,'attribute vec2 a;varying vec2 v;void main(){v=a;gl_Position=vec4(a,0.,1.);}'));
+  gl.attachShader(p,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec2 v;uniform sampler2D t;uniform float yaw,pit,ty,asp,tm,fl;
+  void main(){vec3 d=normalize(vec3(v.x*ty*asp,v.y*ty,-1.));float c=cos(pit),s=sin(pit);d=vec3(d.x,d.y*c-d.z*s,d.y*s+d.z*c);
+  c=cos(yaw);s=sin(yaw);d=vec3(d.x*c-d.z*s,d.y,d.x*s+d.z*c);
+  vec2 uv=vec2(.5+atan(d.x,-d.z)/6.2831853,.5-asin(clamp(d.y,-1.,1.))/3.1415927);
+  vec3 col=texture2D(t,uv).rgb*(.97+.03*sin(tm*9.))*fl;
+  float n=fract(sin(dot(gl_FragCoord.xy+tm*61.,vec2(12.9898,78.233)))*43758.5453);
+  col+=(n-.5)*.04;gl_FragColor=vec4(col,1.);}`));
+  gl.linkProgram(p);gl.useProgram(p);
+  const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const a=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+  for(const k of['yaw','pit','ty','asp','tm','fl'])uni[k]=gl.getUniformLocation(p,k);
+  tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
+  for(const[k,v]of[[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+}
+const bgCache={};
+async function setBG(name){const img=bgCache[name]||(bgCache[name]=await loadImg(A(name)));gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img)}
+function resize(){const r=Math.min(devicePixelRatio||1,2);cv.width=Math.round(cv.clientWidth*r);cv.height=Math.round(cv.clientHeight*r);gl&&gl.viewport(0,0,cv.width,cv.height)}
+addEventListener('resize',resize);
+
+function proj(lon,lat){
+  const W=stage.clientWidth,H=stage.clientHeight,ty=Math.tan(view.fov*D2R/2),asp=W/H;
+  const cy=Math.cos(view.yaw*D2R),sy=Math.sin(view.yaw*D2R),cp=Math.cos(view.pitch*D2R),sp=Math.sin(view.pitch*D2R);
+  const la=lat*D2R,lo=lon*D2R,wx=Math.cos(la)*Math.sin(lo),wy=Math.sin(la),wz=-Math.cos(la)*Math.cos(lo);
+  const x1=wx*cy+wz*sy,z1=-wx*sy+wz*cy,y2=wy*cp+z1*sp,z2=-wy*sp+z1*cp;
+  if(z2>-.08)return null;
+  return{x:(x1/-z2/(ty*asp)*.5+.5)*W,y:(.5-y2/-z2/ty*.5)*H,W,H};
+}
+
+// ---------- 場景資料 ----------
+// 角色或展品立在空間裡：lon 方位、b 底部仰角、t 頂部仰角；steps 是「沒看的時候」會移動到的位置
+const SCENES={
+  lobby:{bg:'BG-01.jpg',where:'大廳｜閉館前十分鐘',
+    sprites:()=>[{id:'desk',src:'CH-03.webp',lon:0,b:-17,t:14},
+      {id:'doll',src:'CH-04.webp',lon:-140,b:-34,t:-2,steps:[{src:'CH-05.webp',lon:-128},{lon:-120,b:-38,t:-1}]}],
+    spots:()=>[
+      {id:'desk',lon:0,lat:-31,label:'櫃台',go:()=>talk([['櫃台人員','再十分鐘就閉館了。']])},
+      {id:'clock',lon:0,lat:40,label:'時鐘',go:()=>talk([['','時鐘停在四點五十分。秒針一動也不動。']])},
+      {id:'shutter',lon:16,lat:18,label:'鐵捲門',go:()=>talk([['','櫃台後面的鐵捲門已經拉到底了。'],['','這是你剛剛進來的地方嗎？']])},
+      {id:'notice',lon:34,lat:2,label:'公告',go:()=>talk([['','公告欄上只貼著一張紙：「本館所有展品，以說明牌為準。」']])},
+      {id:'portrait',lon:162,lat:18,label:'肖像',go:()=>talk([['','牆上的肖像，每一張的臉都朝著你。'],['','其中一張，沒有臉。']])},
+      {id:'doll',lon:-140,lat:-20,label:'館員人偶',follow:'doll',go:()=>talk(dollStep('doll')?[['','人偶的頭轉過來了。'],['','它剛剛不是站在那裡的。']]:[['','一個穿著館員制服的人偶。它在笑。']])},
+      {id:'east',lon:-90,lat:4,label:G.done.includes('east')?'東方印象・已修復':'東方印象',done:G.done.includes('east'),
+        go:()=>G.done.includes('east')?talk([['導覽','東方印象展廳已經修復完成了。']]):goScene('east')},
+      {id:'africa',lon:90,lat:4,label:G.done.includes('africa')?'非洲印象・已修復':'非洲印象',done:G.done.includes('africa'),
+        go:()=>G.done.includes('africa')?talk([['導覽','非洲印象展廳已經修復完成了。']]):goScene('africa')},
+      ...(G.done.length===2?[{id:'archive',lon:180,lat:12,label:'典藏庫',go:()=>goScene('archive')}]:[])]},
+  east:{bg:'BG-02.jpg',where:'東方印象',hall:'east',
+    sprites:()=>[
+      {id:'e1',src:'EO-01.webp',lon:-57,b:-40,t:-20},{id:'e1a',src:'EO-02.webp',lon:-61,b:-22,t:-14},{id:'e1b',src:'EO-06.webp',lon:-53,b:-22,t:-10},
+      {id:'e2',src:'EO-07.webp',lon:60,b:-2,t:17},
+      {id:'e3',src:'EO-09.webp',lon:2,b:-21,t:-13},
+      {id:'e4',src:'EO-11.webp',lon:-128,b:-40,t:-20},
+      {id:'doll',src:'CH-06.webp',lon:118,b:-38,t:-3,needWrong:1,steps:[{lon:110,b:-42,t:-2},{lon:102,b:-48,t:0}]}],
+    spots:()=>exSpots([
+      {id:'E-001',lon:-57,lat:-30,label:'E-001 賀禮'},{id:'E-002',lon:60,lat:7,label:'E-002 電梯'},
+      {id:'E-003',lon:2,lat:-25,label:'E-003 信封'},{id:'E-004',lon:-128,lat:-30,label:'E-004 籤餅'},
+      {id:'doll',lon:118,lat:-22,label:'館員人偶',follow:'doll',go:()=>talk(dollStep('doll')?[['','人偶又靠近了一點。'],['','它的扇子，剛剛是拿在另一隻手上的嗎？']]:[['','人偶穿著旗袍，腰上卻綁著和服的腰帶。'],['','它在笑。']])}])},
+  eastDone:{bg:'BG-03.jpg',where:'東方印象・已修復',hall:'east',
+    sprites:()=>[],
+    spots:()=>[{id:'out',lon:-90,lat:4,label:'回大廳',go:()=>goScene('lobby')},
+      {id:'shop',lon:38,lat:5,label:'茶行',go:()=>talk([['','一間普通的茶行。鐵捲門半拉著，裡面還亮著燈。'],['','很像你家附近的那一間。']])}]},
+  africa:{bg:'BG-04.jpg',where:'非洲印象',hall:'africa',
+    sprites:()=>[
+      {id:'a1',src:'AF-01.webp',lon:0,b:-31,t:-16},
+      {id:'a2',src:'AF-02.webp',lon:-62,b:3,t:21},
+      {id:'a3',src:'AF-03.webp',lon:150,b:1,t:23},
+      {id:'a4',src:'AF-05.webp',lon:-150,b:-44,t:-13},
+      {id:'doll',src:'CH-04.webp',lon:178,b:-36,t:-3,needWrong:1,steps:[{src:'CH-07.webp',lon:170,b:-40,t:-2},{lon:161,b:-46,t:0}]}],
+    spots:()=>exSpots([
+      {id:'A-001',lon:0,lat:-24,label:'A-001 地圖'},{id:'A-002',lon:-62,lat:12,label:'A-002 雪景照片'},
+      {id:'A-003',lon:150,lat:12,label:'A-003 日曆'},{id:'A-004',lon:-150,lat:-29,label:'A-004 展櫃'},
+      {id:'doll',lon:178,lat:-20,label:'館員人偶',follow:'doll',go:()=>talk(dollStep('doll')?[['','人偶的脖子，好像比剛才長了一點。'],['','它的一隻眼睛，比另一隻低。']]:[['','一個穿著館員制服的人偶。它在笑。']])}])},
+  africaDone:{bg:'BG-05.jpg',where:'非洲印象・已修復',hall:'africa',
+    sprites:()=>[],
+    spots:()=>[{id:'out',lon:180,lat:2,label:'回大廳',go:()=>goScene('lobby')},
+      {id:'snow',lon:0,lat:-14,label:'雪山展間',go:()=>talk([['','玻璃櫃裡是一座小小的雪山。'],['','草原布景散開了，變成一間間不同的房間，各有各的聲音和顏色。']])}]},
+  archive:{bg:'BG-06.jpg',where:'典藏庫',pitch:-28,
+    sprites:()=>[{id:'drawer',src:'AR-03.webp',lon:-142,b:-25,t:-9},{id:'album',src:'AR-04.webp',lon:-62,b:-55,t:-42}],
+    spots:()=>[{id:'c1',lon:0,lat:-55,label:'留言簿'},{id:'c2',lon:48,lat:-37,label:'說明牌草稿'},
+      {id:'c3',lon:-142,lat:-16,label:'抽屜'},{id:'c4',lon:-62,lat:-47,label:'館員名冊'}]
+      .map(s=>({...s,label:s.label+(G.read.has(s.id)?'・已讀':''),done:G.read.has(s.id),go:()=>openClue(s.id)}))
+      .concat(G.archiveTold?[{id:'exit',lon:0,lat:8,label:'出口',go:playEnding}]:[])},
+  gift:{bg:'BG-07.jpg',where:'紀念品店',sprites:()=>[],spots:()=>[]},
+  street:{bg:'BG-08.jpg',where:'',sprites:()=>[],spots:()=>[]}
+};
+function exSpots(list){return list.map(s=>s.go?s:{...s,label:s.label+(G.fixed.has(s.id)?'・已修正':''),done:G.fixed.has(s.id),go:()=>openExhibit(s.id)})}
+
+// ---------- 角色、熱點、牆上的字 ----------
+let sprites=[],spots=[],hsEls=[];
+function buildScene(){
+  const S=SCENES[G.scene];
+  sprites=S.sprites().map(s=>({...s,step:0,seen:false,hidAt:0}));
+  $('#sprites').innerHTML=sprites.map(s=>`<img class="sp" data-id="${s.id}" src="${A(s.src)}" alt="">`).join('');
+  sprites.forEach(s=>s.el=$(`#sprites [data-id="${s.id}"]`));
+  spots=S.spots();
+  $('#hot').innerHTML=spots.map(s=>`<button class="hs${s.done?' done':''}" type="button" data-id="${s.id}"><i></i><span>${s.label}</span></button>`).join('');
+  hsEls=[...document.querySelectorAll('.hs')];
+  hsEls.forEach((el,i)=>el.addEventListener('click',()=>{AU.sfx('click');spots[i].go()}));
+  AU.music(SCENE_SONG[G.scene]);
+  $('#where').textContent=S.where;
+  $('#back').hidden=G.scene==='lobby';$('#replay').hidden=G.scene!=='lobby';
+  updateHorror();
+}
+const dollStep=id=>(sprites.find(s=>s.id===id)||{}).step||0;
+function placeSprite(s){
+  const p=proj(s.lon,s.b),q=proj(s.lon,s.t),el=s.el;
+  if(!p||!q||!el.naturalWidth){el.style.visibility='hidden';return false}
+  const h=p.y-q.y,w=h*el.naturalWidth/el.naturalHeight,x=p.x-w/2,on=x<p.W&&x+w>0&&q.y<p.H&&p.y>0;
+  el.style.visibility=on?'visible':'hidden';el.style.transform=`translate(${x}px,${q.y}px)`;el.style.width=w+'px';el.style.height=h+'px';
+  return on;
+}
+function updateSprites(now){
+  const hall=SCENES[G.scene].hall;
+  for(const s of sprites){
+    const on=placeSprite(s);
+    if(!s.steps)continue;
+    if(on){s.seen=true;s.hidAt=0;continue}
+    if(!s.seen||!play()||s.step>=s.steps.length)continue;
+    if(s.needWrong&&(G.wrong[hall]||0)<s.needWrong+s.step)continue;
+    if(!s.hidAt)s.hidAt=now;
+    if(now-s.hidAt>1800){AU.sfx('creak');const n=s.steps[s.step++];Object.assign(s,n);if(n.src)s.el.src=A(n.src);s.seen=false;s.hidAt=0;
+      const sp=spots.find(p=>p.follow===s.id);if(sp)sp.lon=s.lon}
+  }
+}
+function placeSpots(){
+  spots.forEach((s,i)=>{const p=proj(s.lon,s.lat),el=hsEls[i];if(!el)return;
+    if(!p||p.x<-80||p.x>p.W+80||p.y<-80||p.y>p.H+80){el.style.visibility='hidden';return}
+    el.style.visibility='visible';el.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-50%)`});
+}
+// 誤讀值：污漬、紅色、錯字標語、胸前的說明牌
+const WORDSET={east:[{t:'雞湯',lon:-150,lat:14},{t:'神秘',lon:150,lat:12},{t:'龍',lon:-38,lat:22},{t:'東方之美',lon:42,lat:26},{t:'幸運',lon:-105,lat:30}],
+  africa:[{t:'我覺得是這樣。',lon:-100,lat:26,h:1},{t:'反正都差不多',lon:62,lat:30,h:1},{t:'一個國家',lon:-30,lat:32,h:1},{t:'非洲不會下雪',lon:118,lat:24,h:1},{t:'你心裡早就有答案了',lon:178,lat:22,h:1}]};
+let WORDS=[];
+let wordEls=[];
+function updateHorror(){
+  const hall=SCENES[G.scene].hall,live=hall&&!G.scene.endsWith('Done'),w=live?G.wrong[hall]:0,dirt=$('#dirt');
+  dirt.style.backgroundImage=`url(${A(w>=3?'FX-03.jpg':w>=1?'FX-02.jpg':'FX-01.jpg')})`;
+  dirt.style.opacity=[.45,.55,.68,.72,.8][Math.min(w,4)];
+  $('#tint').style.opacity=Math.min(w,4)*.07;
+  const m=$('#meter');m.hidden=!hall;m.textContent='誤讀值 '+'●'.repeat(Math.min(w,4))+'○'.repeat(Math.max(0,4-w));
+  WORDS=w>=2&&live?WORDSET[hall]:[];
+  $('#words').innerHTML=WORDS.map(x=>`<div class="wd${x.h?' hand':''}">${x.t}</div>`).join('');
+  $('#vig').classList.toggle('beat',live&&hall==='africa'&&w>=1);
+  wordEls=[...document.querySelectorAll('.wd')];
+}
+function placeWords(){wordEls.forEach((el,i)=>{const p=proj(WORDS[i].lon,WORDS[i].lat);if(!p){el.style.visibility='hidden';return}
+  el.style.visibility='visible';el.style.transform=`translate(${p.x}px,${p.y}px) translate(-50%,-50%) scale(${70/view.fov})`})}
+
+// ---------- 拖曳、慣性、縮放 ----------
+const pts=new Map();let pinch0=0,fov0=70,lastT=0;
+const clampP=p=>Math.max(-60,Math.min(60,p)),dist=()=>{const[a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('.hs'))return;stage.setPointerCapture(e.pointerId);
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});vel=[0,0];lastT=performance.now();stage.classList.add('drag');
+  if(pts.size===2){pinch0=dist();fov0=view.fov}});
+stage.addEventListener('pointermove',e=>{const p=pts.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(pts.size===1){const k=view.fov/stage.clientHeight,now=performance.now(),dt=Math.max(8,now-lastT)/1000;lastT=now;
+    view.yaw-=dx*k;view.pitch=clampP(view.pitch+dy*k);vel=[vel[0]*.5-dx*k/dt*.5,vel[1]*.5+dy*k/dt*.5];started=true}
+  else if(pts.size===2&&pinch0)view.fov=Math.max(40,Math.min(85,fov0*pinch0/dist()))});
+const up=e=>{pts.delete(e.pointerId);if(!pts.size)stage.classList.remove('drag');if(pts.size<2)pinch0=0;if(performance.now()-lastT>90)vel=[0,0]};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel',e=>{e.preventDefault();view.fov=Math.max(40,Math.min(85,view.fov+Math.sign(e.deltaY)*4))},{passive:false});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&exOpen)closeExhibit();
+  const k={ArrowLeft:[-6,0],ArrowRight:[6,0],ArrowUp:[0,5],ArrowDown:[0,-5]}[e.key];if(k&&play()&&!exOpen){view.yaw+=k[0];view.pitch=clampP(view.pitch+k[1])}});
+
+let prev=performance.now(),flick=1,flickT=0;const spLayer=$('#sprites');
+function frame(now){
+  const dt=Math.min(.05,(now-prev)/1000);prev=now;
+  if(!started)view.yaw+=dt*3;
+  else if(!pts.size&&(Math.abs(vel[0])+Math.abs(vel[1])>.5)){view.yaw+=vel[0]*dt;view.pitch=clampP(view.pitch+vel[1]*dt);vel=vel.map(v=>v*Math.exp(-dt*5))}
+  if(now>flickT){flick=Math.random()<.25?.7:1;flickT=now+(flick<1?90:1200+Math.random()*3000);spLayer.style.filter=flick<1?'brightness(.7)':''}
+  if(tex){gl.uniform1f(uni.yaw,view.yaw*D2R);gl.uniform1f(uni.pit,view.pitch*D2R);gl.uniform1f(uni.ty,Math.tan(view.fov*D2R/2));
+    gl.uniform1f(uni.asp,cv.width/cv.height);gl.uniform1f(uni.tm,now/1000);gl.uniform1f(uni.fl,flick);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
+  updateSprites(now);placeSpots();placeWords();
+  $('#chest').classList.toggle('on',G.scene==='east'&&G.wrong.east>=3&&view.pitch<-40);
+  requestAnimationFrame(frame);
+}
+
+// ---------- 字幕 ----------
+const AVA={'導覽':'CH-01.webp','導覽 ':'CH-02.webp','櫃台人員':'CH-03.webp'};
+let talking=null;
+function talk(lines){
+  if(talking)talking(true);
+  return new Promise(res=>{
+    const box=$('#guide');let i=0,timer=0,full='';
+    const show=()=>{const[who,t]=lines[i];full=t;$('#who').textContent=who.trim();box.classList.toggle('nar',!who);
+      if(AVA[who])$('#avaimg').src=A(AVA[who]);if(who==='導覽 ')AU.sfx('glitch');
+      let n=0;clearInterval(timer);box.classList.add('typing');$('#say').textContent='';
+      timer=setInterval(()=>{n++;$('#say').textContent=full.slice(0,n);if(n>=full.length){clearInterval(timer);box.classList.remove('typing')}},38)};
+    const end=quiet=>{clearInterval(timer);box.hidden=true;box.onclick=null;talking=null;res(quiet)};
+    box.onclick=()=>{if(box.classList.contains('typing')){clearInterval(timer);$('#say').textContent=full;box.classList.remove('typing');return}
+      if(++i<lines.length)show();else end(false)};
+    talking=end;box.hidden=false;show()});
+}
+let toastT=0;
+function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3200)}
+
+// ---------- 換場景 ----------
+async function goScene(name){
+  if(talking)talking(true);
+  AU.sfx('whoosh');$('#fade').classList.add('on');await wait(650);
+  const first=G.scene==='lobby'&&name!=='lobby';
+  G.scene=name;await setBG(SCENES[name].bg);view.yaw=0;view.pitch=SCENES[name].pitch||0;view.fov=70;vel=[0,0];buildScene();
+  await wait(200);$('#fade').classList.remove('on');await wait(500);
+  if(ENTRY[name]&&first&&!G['in_'+name]){G['in_'+name]=1;await talk(ENTRY[name]);toast(name==='archive'?'點擊發亮的物品，閱讀線索':'點擊展品，檢查它的說明牌')}
+  if(name==='lobby'&&G.done.length===1)talk([['導覽','辛苦了。還有一間展廳在等您。']]);
+  if(name==='lobby'&&G.done.length===2&&!G.toldArchive){G.toldArchive=1;talk([['導覽','感謝您的耐心。最後，請到典藏庫看看。'],['導覽 ','那裡有一樣東西，屬於您。']])}
+}
+$('#back').onclick=()=>goScene('lobby');
+const ENTRY={
+  east:[['導覽','這裡是東方印象展廳。神秘、古老、充滿紅色，這就是最道地的東方文化。'],['導覽','請注意，展品非常脆弱。請不要更動任何一張說明牌。']],
+  africa:[['導覽','這裡是非洲印象展廳。炎熱、廣闊、充滿原始的生命力。'],['導覽','這一間，我們相信您不需要太多介紹。您心裡，應該早就有答案了。']],
+  archive:[['導覽','這裡是典藏庫，平常不對外開放。'],['導覽','本館所有說明牌，都在這裡誕生。請隨意看看。']]};
+const HALLX={east:['E-001','E-002','E-003','E-004'],africa:['A-001','A-002','A-003','A-004']};
+
+// ---------- 展品 ----------
+const EX={
+  'E-001':{title:'賀禮',img:'EO-01.webp',guide:'這是一組傳統敬老賀禮。每一樣都代表晚輩最深的祝福。',
+    wrong:'傳統敬老賀禮。拜訪長輩時，以上任一皆為合宜之禮。',
+    right:'華人送禮講究諧音。時鐘像「送終」，雨傘像「散」，梨子像「離」，都不適合送給長輩。橘子音近「吉」，鳳梨台語唸「旺來」，是吉利的禮物。',
+    puzzle:'gifts'},
+  'E-002':{title:'員工電梯',img:'EO-07.webp',guide:'這是本館的員工電梯。標準樓層編號，請安心搭乘。',
+    wrong:'標準樓層編號 1、2、3、4、5。',
+    right:'「四」的發音接近「死」，許多華人地區的大樓會避開 4 樓，改用 3A，或從 3 樓直接跳到 5 樓。',
+    puzzle:'lift'},
+  'E-003':{title:'白色信封',img:'EO-09.webp',guide:'這是華人婚禮的賀禮信封。純白，代表純潔的祝福。',
+    wrong:'喜事賀禮專用。',
+    right:'白色信封多用於喪事，稱為白包。婚禮、新年等喜事要用紅色信封，也就是紅包。',
+    puzzle:'pick',opts:['新年發壓歲錢專用','喪事奠儀用，喜事要用紅包','商業往來的正式信件'],ans:1},
+  'E-004':{title:'幸運籤餅',img:'EO-11.webp',guide:'這是中國的千年傳統點心。每一塊都藏著古老的智慧。',
+    wrong:'中國千年傳統點心，飯後必吃。',
+    right:'幸運籤餅是在美國的中式餐廳流行起來的，華人傳統飲食裡並沒有這種點心。',
+    puzzle:'cookie',opts:['中國宮廷流傳下來的千年點心','在美國的中式餐廳流行起來','日本茶道搭配的茶點'],ans:1},
+  'A-001':{title:'非洲地圖',img:'AF-01.webp',guide:'這是非洲國的全圖。一個國家，一種文化，一個聲音。',
+    wrong:'非洲國全圖。',
+    right:'非洲是一個大陸，不是一個國家。非洲有 54 個國家，使用的語言超過一千種。',
+    puzzle:'pick',ask:'這張地圖上，其實有幾個國家？',opts:['1 個，非洲就是一個國家','大約 10 個','54 個'],ans:2},
+  'A-002':{title:'雪景照片',img:'AF-02.webp',guide:'這張照片……啊，應該是放錯了吧。非洲怎麼會下雪呢？',
+    label:'非洲雪景。攝於南部非洲的賴索托山區。',trap:1,hand:'非洲不會下雪。',alt:'這張照片放錯展廳了。',
+    right:'說明牌是對的。南部非洲的賴索托地勢很高，冬天會下雪，山上還有滑雪場。'},
+  'A-003':{title:'日曆',img:'AF-03.webp',guide:'真是粗心的印刷錯誤。一年怎麼可能有十三個月？',
+    label:'衣索比亞曆。一年共有十三個月。',trap:1,hand:'一年只有十二個月。',alt:'這是一本印錯的日曆。',
+    right:'說明牌是對的。衣索比亞的傳統曆法有十二個各三十天的月份，加上最後一個只有五或六天的第十三個月。'},
+  'A-004':{title:'混合展櫃',img:'AF-05.webp',guide:'這些都是非洲的傳統文化。反正，都差不多。',
+    wrong:'非洲傳統文化用品。',
+    right:'這四樣東西來自四個不同的國家：迦納的肯特布、摩洛哥的塔吉鍋、衣索比亞的咖啡儀式、奈及利亞的電影產業 Nollywood。',
+    puzzle:'match'}
+};
+const garble=t=>[...t].map(c=>Math.random()<.18&&c!=='，'&&c!=='。'?'▒':c).join('');
+const hallOf=id=>id[0]==='E'?'east':'africa';
+let exOpen=null;
+const task=html=>{$('#exTask').innerHTML=html};
+function openExhibit(id){
+  if(talking)talking(true);AU.sfx('paper');
+  const e=EX[id];exOpen=id;
+  $('#exNum').textContent='館藏編號 '+id;$('#exTitle').textContent=e.title;
+  $('#exGuide').textContent=hallOf(id)==='africa'&&G.wrong.africa>=2?'導覽（雜音）：「'+garble(e.guide)+'」':'導覽：「'+e.guide+'」';
+  $('#exPic').classList.remove('melt');
+  $('#exImg').hidden=false;$('#exPic .lift')?.remove();$('#exImg').src=A(e.img);$('#exOver').textContent=e.over||'';$('#exOver').className='';$('#exOver').style.color='';
+  const lab=$('#exLab');lab.className='lab';
+  if(G.fixed.has(id)){lab.textContent=e.right;lab.classList.add('fixed');if(id==='E-003')showRedEnvelope();task('<div class="row"><button class="btn" data-a="close">回到展廳</button></div>')}
+  else if(G.hand?.[id]){lab.textContent=e.hand;lab.classList.add('hand');trapPick(e)}
+  else{lab.textContent=e.wrong||e.label;judge()}
+  $('#ex').classList.remove('out');
+}
+function closeExhibit(){$('#ex').classList.add('out');exOpen=null;afterClose()}
+$('#exClose').onclick=closeExhibit;
+for(const el of[$('#exTask'),$('#exPic')])el.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(b)ACT[b.dataset.a](b)});
+function judge(){task('<p>這張說明牌寫得對嗎？</p><div class="row"><button class="btn" data-a="ok">正確</button><button class="btn main" data-a="no">有誤</button></div>')}
+function miss(id){
+  const hall=hallOf(id);
+  if(!G.missed.has(id)){G.missed.add(id);G.wrong[hall]++;updateHorror();
+    if(G.wrong[hall]===2)toast(hall==='east'?'牆上的字……好像在動':'耳機裡開始出現雜音')}
+  AU.sfx('wrong');if(hall==='africa'&&G.wrong.africa>=2)setTimeout(()=>AU.sfx('glitch'),300);
+  stage.classList.remove('shake');void stage.offsetWidth;stage.classList.add('shake');
+  const lab=$('#exLab');lab.classList.remove('bad');void lab.offsetWidth;lab.classList.add('bad');
+}
+function solve(id){
+  AU.sfx('right');G.fixed.add(id);if(id==='E-002'){$('#exPic .lift')?.remove();$('#exImg').hidden=false}const e=EX[id],lab=$('#exLab');lab.textContent=e.right;lab.className='lab fixed';if(G.hand)delete G.hand[id];
+  const left=HALLX[hallOf(id)].filter(k=>!G.fixed.has(k)).length;
+  if(id==='A-001')$('#exPic').classList.remove('melt');
+  if(id==='E-003')showRedEnvelope();
+  task(`<p>${left?`說明牌已修正。這個展廳還有 ${left} 件展品。`:'四件展品都修正了。'}</p><div class="row"><button class="btn main" data-a="close">回到展廳</button></div>`);
+  const i=spots.findIndex(s=>s.id===id);if(i>=0){spots[i].done=true;hsEls[i].classList.add('done');hsEls[i].querySelector('span').textContent=spots[i].label+'・已修正'}
+}
+function showRedEnvelope(){$('#exImg').src=A('EO-10.webp');$('#exOver').textContent='';
+  if(!$('#exTask').innerHTML.includes('說明牌，是誰寫的'))$('#exLab').insertAdjacentHTML('afterend','')}
+const GIFTS=[['EO-02.webp','時鐘',1],['EO-03.webp','雨傘',1],['EO-04.webp','梨子',1],['EO-05.webp','橘子',0],['EO-06.webp','鳳梨',0]];
+let liftSeq=[];
+const ACT={
+  close:closeExhibit,
+  ok(){const id=exOpen;if(EX[id].trap)return solve(id);miss(id);
+    task('<p>耳機裡的聲音很滿意：「是的，完全正確。」<br>可是說明牌的邊緣，好像滲出了一點黑色。再看一次？</p><div class="row"><button class="btn" data-a="ok">還是正確</button><button class="btn main" data-a="no">有誤</button></div>');
+    if(id==='E-001'){$('#exPic').classList.add('shake');setTimeout(()=>$('#exPic').classList.remove('shake'),1600)}},
+  no(){const e=EX[exOpen],id=exOpen;if(!e.trap)return PUZ[e.puzzle](e);
+    miss(id);(G.hand||(G.hand={}))[id]=1;const lab=$('#exLab');lab.textContent=e.hand;lab.classList.add('hand');
+    if(id==='A-003')burst('AF-04.webp');
+    else{$('#exPic').classList.add('shake','melt');setTimeout(()=>$('#exPic').classList.remove('shake'),1600)}
+    trapPick(e,(id==='A-002'?'照片裡的人，轉過頭來了。':'日曆紙一張張撕下來，飛滿整個畫面。')+'說明牌被改寫成你的筆跡。')},
+  gift(b){b.classList.toggle('off')},
+  give(){const off=[...document.querySelectorAll('.gift')].map(g=>g.classList.contains('off'));
+    if(GIFTS.every((g,i)=>off[i]===!!g[2]))return solve(exOpen);
+    miss(exOpen);AU.sfx('ticks');$('#exImg').src=A('EO-02.webp');$('#exPic').classList.add('shake');
+    setTimeout(()=>{$('#exPic').classList.remove('shake');$('#exImg').src=A('EO-01.webp')},1700);
+    $('#exTask').querySelector('p').textContent='時鐘的秒針越走越快。滴答、滴答、滴答。這樣送，長輩真的會開心嗎？'},
+  floor(b){const f=+b.dataset.f;
+    if(f===4){$('#exTask p').textContent='';miss(exOpen);AU.sfx('ding');AU.sfx('dark');liftSeq=[];$('.lift').classList.add('dark');document.querySelectorAll('.lift button').forEach(x=>x.classList.remove('on'));
+      $('#exTask p').textContent='電梯門打開了。外面全黑。……導覽沉默了三秒：「這一層，還沒有開放。」';
+      setTimeout(()=>$('.lift')?.classList.remove('dark'),2600);return}
+    const need=[1,2,3,5][liftSeq.length];
+    if(f!==need){liftSeq=[];document.querySelectorAll('.lift button').forEach(x=>x.classList.remove('on'));$('#exTask p').textContent='順序亂了。從 1 樓重新按起。';return}
+    liftSeq.push(f);b.classList.add('on');AU.sfx('click');if(liftSeq.length===4)setTimeout(()=>solve(exOpen),400)},
+  pick(b){const e=EX[exOpen];
+    if(+b.dataset.i===e.ans){if(exOpen==='E-003'){solve(exOpen);$('#exTask').insertAdjacentHTML('afterbegin','<div class="slip">紅包裡掉出一張紙條：「說明牌，是誰寫的？」</div>')}else solve(exOpen);return}
+    miss(exOpen);b.disabled=true;b.style.opacity=.4;
+    const say=t=>{const p=$('#exTask p');if(p)p.textContent=t};
+    if(exOpen==='E-003'){$('#exPic').classList.add('melt');say('信封的顏色慢慢暗了下來。再選一次？')}
+    if(exOpen==='E-004'){burst('EO-12.webp');say('籤餅一塊接一塊裂開，每張紙籤上都寫著：「你確定嗎？」')}
+    if(exOpen==='A-001'){$('#exPic').classList.add('melt');say('地圖褪成了一整片沙色。再選一次？')}},
+  cyc(b){const i=((+b.dataset.c)+1)%4;b.dataset.c=i;b.textContent=LANDS[i]},
+  matchgo(){const cards=[...document.querySelectorAll('.mi')],bad=cards.filter((c,i)=>+c.querySelector('button').dataset.c!==i);
+    if(!bad.length)return solve(exOpen);
+    miss(exOpen);bad.forEach(c=>c.classList.add('blend'));
+    $('#exTask p').textContent=`有 ${bad.length} 樣配錯了。配錯的東西，慢慢融成同一個顏色。`},
+  crack(){const e=EX[exOpen],n=(e.slips=(e.slips||0)+1),S=['「你吃過的東西，不一定來自你以為的地方。」','「傳統，有時只有一百年。」','「去問問住在美國的人。」'];
+    $('#exImg').src=A('EO-12.webp');
+    const box=$('#slips');box.insertAdjacentHTML('beforeend',`<div class="slip">${S[(n-1)%3]}</div>`);
+    if(n>=3){$('[data-a=crack]').remove();$('#exOpts').hidden=false}}
+};
+const LANDS=['迦納','摩洛哥','衣索比亞','奈及利亞'],MITEMS=[['AF-06.webp','手織布'],['AF-07.webp','圓錐蓋陶鍋'],['AF-08.webp','咖啡壺與小杯'],['AF-09.webp','電影海報']];
+function trapPick(e,lead){const id=exOpen;e.opts=[e.hand+'（你的筆跡）',e.label,e.alt];e.ans=1;
+  task(`<p>${lead||'說明牌上是你的筆跡。'}哪一張才是對的？</p>${e.opts.map((o,i)=>`<button class="opt" data-a="pick" data-i="${i}">${o}</button>`).join('')}`)}
+const PUZ={
+  gifts(){task(`<p>點掉不能送給長輩的禮物，再按「就送這些」。</p><div class="gifts">${GIFTS.map(g=>`<button class="gift" data-a="gift" aria-label="${g[1]}"><img src="${A(g[0])}" alt=""><small>${g[1]}</small></button>`).join('')}</div><div class="row"><button class="btn main" data-a="give">就送這些</button></div>`)},
+  lift(){liftSeq=[];$('#exImg').hidden=true;
+    $('#exPic').insertAdjacentHTML('afterbegin',`<div class="lift">${[5,4,3,2,1].map((f,i)=>`<button data-a="floor" data-f="${f}" aria-label="${f} 樓" style="top:${[16,34,51.5,69,86.5][i]}%">${f}</button>`).join('')}</div>`);
+    task('<p>從 1 樓開始，依序按下左邊面板上，這棟大樓「應該有」的樓層。</p>')},
+  match(){task(`<p>點每樣東西下面的按鈕，替它選出正確的國家，再按「配對完成」。</p><div class="match">${MITEMS.map(m=>`<div class="mi"><img src="${A(m[0])}" alt=""><small>${m[1]}</small><button data-a="cyc" data-c="-1">選擇國家</button></div>`).join('')}</div><div class="row"><button class="btn main" data-a="matchgo">配對完成</button></div>`)},
+  pick(e){task(`<p>${e.ask||'哪一張才是對的說明？'}</p>${e.opts.map((o,i)=>`<button class="opt" data-a="pick" data-i="${i}">${o}</button>`).join('')}`)},
+  cookie(e){task(`<div id="slips"></div><div class="row" style="margin-bottom:10px"><button class="btn main" data-a="crack">掰開一塊籤餅</button></div><div id="exOpts" hidden><p>幸運籤餅到底是哪裡的文化？</p>${e.opts.map((o,i)=>`<button class="opt" data-a="pick" data-i="${i}">${o}</button>`).join('')}</div>`)}
+};
+function burst(src){AU.sfx('flutter');const pic=$('#exPic');for(let i=0;i<9;i++){const im=document.createElement('img');im.src=A(src);im.className='burst';
+  im.style.left=Math.random()*80+'%';im.style.top=Math.random()*70+'%';im.style.animationDelay=i*.12+'s';pic.appendChild(im);setTimeout(()=>im.remove(),3000)}
+}
+
+// 關掉展品後：四件都修好就換成修復後的展廳
+const CLUE={
+  c1:{n:'線索一',title:'參觀者留言簿',img:'AR-01.webp',html:()=>`<p>一本很厚的留言簿，每一頁都是不同的筆跡。</p><ul class="notes"><li>「東方好神秘，好多紅色，好像功夫電影。」</li><li>「他們應該每餐都吃幸運籤餅吧？」</li><li>「白色很純潔，結婚送白色信封應該很有誠意。」</li></ul><p><span class="stamp">已抄錄為說明牌｜東方印象展廳</span></p>`},
+  c2:{n:'線索二',title:'說明牌草稿',img:'AR-02.webp',html:()=>{
+    const D={'A-001':'一個國家，一種文化，一個聲音。','A-002':'非洲不會下雪。','A-003':'一年只有十二個月。','A-004':'反正，都差不多。'};
+    const mine=Object.keys(D).filter(k=>G.missed.has(k));
+    return `<p>一疊非洲印象展廳的說明牌草稿。</p>`+(mine.length?mine.map(k=>`<p class="hand">${D[k]}</p>`).join('')
+      :`<p class="hand">我原本以為……</p>`+Object.values(D).map(t=>`<p class="hand"><s>${t}</s></p>`).join(''))+`<p class="dim2">這些字跡，你認得。</p>`}},
+  c3:{n:'線索三',title:'空白說明牌',img:'AR-03.webp',html:()=>`<p>抽屜裡有一張說明牌，已經寫好了開頭：</p><p class="hand">「館藏編號 V-000。參觀者，典型的……」</p><p>後面還空著。</p>`},
+  c4:{n:'線索四',title:'館員名冊',img:'AR-04.webp',html:()=>{const d=new Date();
+    return `<p>每一頁都貼著一張照片和一張說明牌，照片裡的人都穿著館員制服。</p><p>最後一頁的日期是 ${d.getFullYear()} 年 ${d.getMonth()+1} 月 ${d.getDate()} 日，今天。</p><p>照片的位置是空的。</p>`}}};
+function openClue(id){
+  if(talking)talking(true);AU.sfx('paper');
+  const c=CLUE[id];exOpen='clue';G.read.add(id);
+  $('#exNum').textContent=c.n;$('#exTitle').textContent=c.title;$('#exGuide').textContent='';
+  $('#exPic').classList.remove('melt');$('#exPic .lift')?.remove();$('#exImg').hidden=false;$('#exImg').src=A(c.img);
+  const lab=$('#exLab');lab.className='lab paper';lab.innerHTML=c.html();
+  task('<div class="row"><button class="btn main" data-a="close">回到典藏庫</button></div>');
+  $('#ex').classList.remove('out');
+}
+async function afterClose(){
+  if(G.scene==='archive'){
+    if(G.read.size===4&&!G.archiveTold){G.archiveTold=1;buildScene();
+      await talk([['導覽 ','您修好了別人寫錯的說明牌，也修好了自己寫錯的。'],['導覽 ','或者，還沒有。'],['導覽 ','出口就在前面。走之前，請把這張說明牌寫完。']]);
+      toast('出口出現了')}
+    else buildScene();
+    return}
+  const h=SCENES[G.scene].hall;
+  if(!h||G.scene.endsWith('Done')||G.done.includes(h)||!HALLX[h].every(k=>G.fixed.has(k)))return;
+  G.done.push(h);await wait(400);await goScene(h+'Done');const first=G.done.length===1;
+  await talk(h==='east'?[['','說明牌都換好了。紅色褪去，展廳變回一個安靜、普通的地方。很像你家附近的街。'],
+      first?['導覽','您真的很懂呢。那另一間，應該也難不倒您。']:['導覽','這一間，果然難不倒您。']]
+    :[['','說明牌都換好了。草原布景散開，變成一間間不同的國家展間，各自有不同的聲音和顏色。'],
+      first?['導覽','辛苦了。接下來這間，您應該會更熟悉。']:['導覽 ','這一間，比您想像中難吧？']]);
+  toast((h==='east'?'東方印象':'非洲印象')+'已修復。答錯 '+G.wrong[h]+' 題');AU.sfx('chime');
+}
+
+// ---------- 聲音：BGM 與音效都是即時合成的 ----------
+const AU=(()=>{
+  let C=null,M,mus,fx,echo,nb,cur='',timer=0,nextT=0,step=0,drone=null,on=true;
+  try{on=localStorage.getItem('museumMute')!=='1'}catch(e){}
+  const hz=m=>440*Math.pow(2,(m-69)/12);
+  function init(){
+    if(C){C.resume();return}
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    C=new AC();M=C.createGain();M.gain.value=on?1:0;M.connect(C.destination);
+    mus=C.createGain();mus.gain.value=.55;mus.connect(M);fx=C.createGain();fx.gain.value=.8;fx.connect(M);
+    const d=C.createDelay(1),fb=C.createGain(),lp=C.createBiquadFilter();d.delayTime.value=.31;fb.gain.value=.38;lp.frequency.value=2400;
+    d.connect(lp);lp.connect(fb);fb.connect(d);lp.connect(M);echo=C.createGain();echo.gain.value=.4;echo.connect(d);
+    nb=C.createBuffer(1,C.sampleRate*2,C.sampleRate);const ch=nb.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=Math.random()*2-1;
+    timer=setInterval(tick,90);
+  }
+  function tone(f,t,dur,o={}){const{type='sine',vol=.15,dest=mus,att=.006,det=0,wet=0,to=0}=o;
+    const os=C.createOscillator(),g=C.createGain();os.type=type;os.frequency.setValueAtTime(f,t);if(to)os.frequency.exponentialRampToValueAtTime(to,t+dur);os.detune.value=det;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    os.connect(g);g.connect(dest);if(wet){const e=C.createGain();e.gain.value=wet;g.connect(e);e.connect(echo)}os.start(t);os.stop(t+dur+.05)}
+  function noise(t,dur,o={}){const{vol=.15,f=1200,to=0,q=1,type='bandpass',dest=fx,att=.004}=o;
+    const sr=C.createBufferSource(),bq=C.createBiquadFilter(),g=C.createGain();sr.buffer=nb;sr.loop=true;bq.type=type;bq.frequency.setValueAtTime(f,t);
+    if(to)bq.frequency.exponentialRampToValueAtTime(to,t+dur);bq.Q.value=q;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+att);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    sr.connect(bq);bq.connect(g);g.connect(dest);sr.start(t,Math.random());sr.stop(t+dur+.05)}
+  // 音樂盒：有點走音的那種
+  const box=(m,t,o={})=>{const f=hz(m)*(o.k||1),det=o.off?-45:0;tone(f,t,2.2,{type:'triangle',vol:o.vol||.085,det,wet:.6});tone(f*2.005,t,.9,{vol:.025,det})};
+  function startDrone(base,level){
+    if(drone){const old=drone;old.g.gain.setTargetAtTime(0,C.currentTime,.8);setTimeout(()=>old.nodes.forEach(n=>{try{n.stop()}catch(e){}}),3000);drone=null}
+    if(!level)return;
+    const g=C.createGain(),lp=C.createBiquadFilter(),lfo=C.createOscillator(),lg=C.createGain();
+    lp.type='lowpass';lp.frequency.value=260;lfo.frequency.value=.07;lg.gain.value=90;lfo.connect(lg);lg.connect(lp.frequency);
+    const a=C.createOscillator(),b=C.createOscillator();a.type=b.type='sawtooth';a.frequency.value=base;b.frequency.value=base*1.012;
+    a.connect(lp);b.connect(lp);lp.connect(g);g.connect(mus);g.gain.value=0;g.gain.setTargetAtTime(level,C.currentTime,1.2);
+    a.start();b.start();lfo.start();drone={g,nodes:[a,b,lfo]};
+  }
+  const MEL=[69,72,76,74,72,71,72,null,64,67,71,69,67,66,67,null];
+  const PENT=[57,60,62,64,67,69,72];
+  const SONG={
+    lobby:{d:[55,.05],len:.6,play(t,i){const m=MEL[i%16];if(m)box(m,t,{off:i%11===7})}},
+    east:{d:[49,.05],len:.7,play(t,i){if(i%2===0)box(PENT[(i*3+Math.floor(i/7))%7],t,{off:i%9===4});
+      if(i%32===0){tone(98,t,5,{vol:.12,wet:.3});tone(147.5,t,4,{vol:.05})}}},
+    africa:{d:[46,.05],len:1,play(t,i){const w=G.wrong.africa;
+      tone(120,t,.35,{vol:.22,to:45,dest:mus});if(w>=1)tone(110,t+.22,.3,{vol:.16,to:42,dest:mus});
+      if(i%4===2){const m=MEL[(i/2|0)%16];if(m)box(m-12,t,{vol:.06,off:w>=2})}}},
+    calm:{d:[55,.025],len:.9,play(t,i){if(i%2===0){const m=[72,76,79,76,74,77,81,77][(i/2|0)%8];box(m,t,{vol:.06})}}},
+    archive:{d:[41,.06],len:1,play(t,i){noise(t,.04,{vol:.12,f:5200,type:'highpass',dest:mus});if(i%6===0)box([57,56,53][(i/6|0)%3],t,{vol:.05,off:1})}},
+    gift:{d:[52,.04],len:.75,play(t,i){const m=MEL[i%16];if(m)box(m,t,{k:.94+Math.sin(i*.7)*.03,off:1})}},
+    street:{d:[0,0],len:.4,play(t,i){if(Math.random()<.35){const f=2400+Math.random()*1800;tone(f,t,.12,{vol:.05,to:f*1.4});tone(f*1.1,t+.14,.1,{vol:.04,to:f*.9})}}}
+  };
+  function tick(){if(!cur||!SONG[cur])return;const S=SONG[cur];while(nextT<C.currentTime+.35){S.play(nextT,step++);nextT+=S.len}}
+  function music(name){
+    if(!C||name===cur)return;cur=name;step=0;nextT=C.currentTime+.4;
+    const S=SONG[name];startDrone(S?S.d[0]:0,S?S.d[1]:0);
+  }
+  const SFX={
+    click:t=>tone(1500,t,.05,{type:'square',vol:.025,dest:fx}),
+    paper:t=>noise(t,.28,{vol:.16,f:3400,to:1300}),
+    right:t=>{tone(784,t,.5,{type:'triangle',vol:.12,dest:fx,wet:.5});tone(1175,t+.12,.8,{type:'triangle',vol:.1,dest:fx,wet:.5})},
+    wrong:t=>{tone(110,t,.7,{type:'sawtooth',vol:.09,dest:fx});tone(116.5,t,.7,{type:'sawtooth',vol:.09,dest:fx});noise(t,.5,{vol:.15,f:180,type:'lowpass'})},
+    ticks:t=>{for(let i=0;i<10;i++)noise(t+i*(.32-i*.022),.03,{vol:.25,f:4500,type:'highpass'})},
+    ding:t=>{tone(1319,t,1.2,{vol:.1,dest:fx,wet:.4});tone(1760,t+.02,1,{vol:.05,dest:fx})},
+    dark:t=>noise(t+.3,1.8,{vol:.3,f:420,to:60,type:'lowpass',att:.3}),
+    shutter:t=>{for(let i=0;i<34;i++)noise(t+i*.035,.05,{vol:.22,f:1700+Math.random()*900,q:3});tone(70,t+1.25,.5,{vol:.35,to:40,dest:fx});noise(t+1.25,.4,{vol:.3,f:200,type:'lowpass'})},
+    whoosh:t=>noise(t,.7,{vol:.07,f:350,to:2200,att:.25}),
+    glitch:t=>{for(let i=0;i<7;i++)tone(200+Math.random()*1400,t+i*.05,.04,{type:'square',vol:.04,dest:fx})},
+    flutter:t=>{for(let i=0;i<14;i++)noise(t+Math.random()*1.1,.07,{vol:.08,f:2800,type:'highpass'})},
+    creak:t=>{tone(95,t,.9,{type:'sawtooth',vol:.035,to:62,dest:fx});noise(t,.9,{vol:.04,f:700,q:8})},
+    thunk:t=>{tone(85,t,.35,{vol:.4,to:38,dest:fx});noise(t,.25,{vol:.2,f:150,type:'lowpass'})},
+    rise:t=>{noise(t,2.2,{vol:.1,f:300,to:3200,att:1.5});tone(1600,t+1.6,2.5,{vol:.04,dest:fx,wet:.6})},
+    type:t=>noise(t,.025,{vol:.07,f:5000,type:'highpass'}),
+    chime:t=>[72,76,79,84].forEach((m,i)=>tone(hz(m),t+i*.13,1.6,{type:'triangle',vol:.08,dest:fx,wet:.6})),
+    bell:t=>[60,67,72].forEach(m=>tone(hz(m),t,4,{vol:.09,dest:fx,wet:.7}))
+  };
+  function sfx(n){if(!C||!SFX[n])return;SFX[n](C.currentTime+.01)}
+  function setOn(v){on=v;if(M)M.gain.setTargetAtTime(v?1:0,C.currentTime,.1);try{localStorage.setItem('museumMute',v?'0':'1')}catch(e){}}
+  return{init,music,sfx,setOn,get on(){return on}};
+})();
+const SCENE_SONG={lobby:'lobby',east:'east',eastDone:'calm',africa:'africa',africaDone:'calm',archive:'archive',gift:'gift',street:'street'};
+function sndLabel(){const b=$('#snd');b.textContent='聲音：'+(AU.on?'開':'關');b.setAttribute('aria-pressed',AU.on)}
+$('#snd').onclick=()=>{AU.init();AU.setOn(!AU.on);sndLabel()};sndLabel();
+
+// ---------- 結局 ----------
+const CN=$('#cine'),total=()=>G.wrong.east+G.wrong.africa;
+function cine(html,cls){CN.className=cls||'';CN.innerHTML=html||'';CN.hidden=!html&&!cls}
+function typeInto(el,text){return new Promise(r=>{let n=0;const t=setInterval(()=>{el.textContent=text.slice(0,++n);AU.sfx('type');if(n>=text.length){clearInterval(t);setTimeout(r,900)}},70)})}
+function turnTo(y){return new Promise(r=>{const y0=view.yaw,t0=performance.now();started=true;vel=[0,0];
+  const f=n=>{const k=Math.min(1,(n-t0)/1600);view.yaw=y0+(y-y0)*(1-Math.pow(1-k,3));k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)})}
+async function playEnding(){
+  document.body.classList.remove('play');if(talking)talking(true);
+  const t=total();if(t>=3)return ending1();if(t<=1)return ending2();return ending3();
+}
+async function ending1(){
+  stage.classList.add('dark');AU.music('');AU.sfx('thunk');setTimeout(()=>AU.sfx('thunk'),700);
+  await talk([['','燈一盞一盞熄滅。']]);AU.sfx('rise');
+  cine(`<div class="glass"></div><img src="${A('CH-10.webp')}" alt="站在玻璃展櫃裡的學生">`,'dim');
+  await talk([['','你的四周，升起了玻璃。']]);
+  cine('<div class="glass"></div><div class="clab" id="clab"></div>','dim');
+  await typeInto($('#clab'),'館藏編號 V-000。參觀者，典型的東亞學生。安靜、會讀書、不太表達意見。');
+  await talk([['','你想點那張說明牌，說「這是錯的」。'],['','但畫面已經點不動了。']]);
+  cine('','black');await wait(1400);stage.classList.remove('dark');await goScene('lobby');document.body.classList.remove('play');
+  cine(`<img class="small" src="${A('CH-11.webp')}" alt="戴著耳機的新參觀者">`,'');
+  await talk([['','下一位參觀者推開了門。'],['櫃台人員','再十分鐘就閉館了。']]);
+  endCard(1);
+}
+async function ending2(){
+  await goScene('gift');document.body.classList.remove('play');await turnTo(-62);
+  await talk([['導覽','離開之前，要不要帶點紀念品回去？']]);
+  const keys=[...G.fixed].slice(0,3);
+  cine(`<div class="cards">${keys.map((k,i)=>`<div class="pc" style="--r:${(i-1)*5}deg"><p></p><span>熱賣中</span></div>`).join('')}</div>`,'dim');
+  CN.querySelectorAll('.pc p').forEach((p,i)=>p.textContent=EX[keys[i]].right);
+  await talk([['','架上整排明信片，印著你剛剛修正好的那些說明牌。'],['','一字不差，每一張都完全正確。'],['','價格標籤上寫著「熱賣中」。'],['','再正確的說明牌，也可以被印出來賣。']]);
+  cine('');await turnTo(90);
+  await talk([['','你走到大門口，回頭看了一眼。'],['櫃台人員','再十分鐘就閉館了。'],['','你看了看手機。時間跟你入館時，一模一樣。']]);
+  endCard(2);
+}
+const MYLABEL=['我的文化，比一張說明牌大。','我只知道我看過的那一部分。','請問我，不要猜我。'];
+function askLabel(){return new Promise(res=>{
+  cine(`<img src="${A('EN-03.webp')}" alt="空的展台，上面放著一張空白說明牌和一支筆"><form class="lf" id="lf"><p>為你自己的文化，寫一張說明牌：</p>${MYLABEL.map(o=>`<button type="button" class="opt" data-t="${o}">${o}</button>`).join('')}<input id="lt" maxlength="40" placeholder="或自己寫一句" aria-label="你的說明牌"><div class="err" id="le"></div><div class="row"><button class="btn main" type="submit">寫好了</button></div></form>`,'dim');
+  $('#lf').onclick=e=>{const b=e.target.closest('[data-t]');if(b){$('#lt').value=b.dataset.t;$('#le').textContent=''}};
+  $('#lt').oninput=()=>{$('#le').textContent=''};
+  $('#lf').onsubmit=e=>{e.preventDefault();const v=$('#lt').value.trim();if(!v){$('#le').textContent='先選一句，或自己寫一句。';return}res(v)}})}
+async function ending3(){
+  cine(`<img src="${A('EN-03.webp')}" alt="">`,'dim');
+  await talk([['導覽 ','最後……請為您……自己的文化……寫一張說明牌。']]);
+  const text=await askLabel();
+  cine(`<img src="${A('EN-03.webp')}" alt=""><div class="clab" id="clab"></div>`,'dim');$('#clab').textContent=text;
+  AU.sfx('shutter');
+  await talk([['','說明牌被放上展台。燈一盞盞熄滅，鐵捲門升起。'],['','耳機裡的雜音停了。']]);
+  cine('');await goScene('street');document.body.classList.remove('play');
+  await talk([['','四周的博物館一點一點淡出，換成清晨的街道。鳥在叫，一切安靜而正常。'],['','你離開了。']]);
+  cine('','black');AU.music('');await wait(3000);
+  await goScene('lobby');document.body.classList.remove('play');
+  cine(`<div class="duo"><img src="${A('CH-08.webp')}" alt="臉是一片黑的館員人偶"><div class="clab" id="clab"></div></div>`,'dim');$('#clab').textContent=text;
+  await talk([['','一位新的參觀者戴著耳機，走到最後那個展台前。'],['','展台上多了一個穿館員制服的人偶，旁邊放著你剛剛寫的說明牌。'],['','人偶的臉，是一片黑。']]);
+  cine(`<img class="small" src="${A('CH-11.webp')}" alt="戴著耳機的新參觀者">`,'');
+  await talk([['','櫃台人員頭也沒抬，對這位新的參觀者說：'],['櫃台人員','再十分鐘就閉館了。']]);
+  endCard(3);
+}
+function endCard(n){AU.music('');AU.sfx('bell');
+  const names=['館藏','紀念品','空白說明牌'];let got=[n];
+  try{got=JSON.parse(localStorage.getItem('museumEndings')||'[]');if(!got.includes(n))got.push(n);localStorage.setItem('museumEndings',JSON.stringify(got))}catch(e){}
+  cine(`<div class="endc"><p class="dim">結局${'一二三'[n-1]}</p><h2>${names[n-1]}</h2><p class="dim">兩個展廳共答錯 ${total()} 題｜已收集結局 ${got.length}／3</p><div class="row" style="justify-content:center;margin-top:18px"><button class="btn main" id="again" type="button">再參觀一次</button></div></div>`,'black');
+  $('#again').onclick=()=>location.reload();
+}
+
+// ---------- 開場 ----------
+const STORY=[
+  '你的期末報告題目是「文化刻板印象」。查了很久的資料，最後找到一間快要閉館的博物館。',
+  '抵達時，天已經黑了。門口的燈只亮著一半。',
+  '櫃台人員頭也沒抬：<span class="v">「再十分鐘就閉館了。」</span>她把一副語音導覽耳機推到你面前。',
+  '你戴上耳機，一個溫柔的聲音響起：<span class="v">「歡迎蒞臨文化博物館。」</span>',
+  '身後傳來鐵捲門降下的聲音。你回頭，入口已經關上了。',
+  '耳機裡的聲音沒有停：<span class="v">「請放心，本館只有一條規則。」</span>',
+  '<span class="v">「本館所有展品，以說明牌為準。」</span>'];
+async function playStory(){
+  if(G.scene!=='lobby'){G.scene='lobby';await setBG('BG-01.jpg');buildScene()}
+  document.body.classList.remove('play');if(talking)talking(true);
+  const ov=$('#story'),ln=$('#line');let i=0,busy=false;
+  const show=()=>{ln.innerHTML=STORY[i];if(i===4){stage.classList.remove('shake');void stage.offsetWidth;stage.classList.add('shake');AU.sfx('shutter')}};
+  ov.classList.remove('out');show();
+  ov.onclick=()=>{if(busy)return;busy=true;ln.classList.add('fade');
+    setTimeout(()=>{busy=false;ln.classList.remove('fade');if(++i<STORY.length)show();else finish()},450)};
+  const finish=async()=>{ov.onclick=null;ov.classList.add('out');started=true;view.yaw=0;view.pitch=0;vel=[0,0];
+    await wait(700);
+    const quiet=await talk([['導覽','本館目前開放兩個展廳。左手邊是「東方印象」，右手邊是「非洲印象」。'],['導覽','您可以依照喜好，自由決定參觀順序。祝您參觀愉快。']]);
+    document.body.classList.add('play');if(!quiet)toast('拖曳畫面環顧四周，點擊發亮的地方查看')};
+}
+$('#go').onclick=()=>{AU.init();AU.music('lobby');$('#title').classList.add('out');playStory()};
+$('#replay').onclick=playStory;
+
+// ---------- 啟動 ----------
+(async()=>{
+  if(!gl){$('#go').hidden=true;$('#nogl').style.display='block';return}
+  resize();setupGL();const go=$('#go');
+  try{await setBG('BG-01.jpg')}catch(e){go.textContent='圖片載入失敗，請重新整理';return}
+  buildScene();requestAnimationFrame(frame);
+  go.disabled=false;go.textContent='入館參觀';
+  for(const n of['BG-02.jpg','BG-03.jpg','BG-04.jpg','BG-05.jpg','BG-06.jpg','BG-07.jpg','BG-08.jpg'])loadImg(A(n)).then(i=>bgCache[n]=i).catch(()=>{});
+})();
+}
+</script>
+</body>
+</html>
